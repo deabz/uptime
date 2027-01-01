@@ -63,6 +63,13 @@ describe("accounts", () => {
     expect((await call("POST", "/auth/verify", { token })).status).toBe(400);
     expect((await call("GET", "/channels")).data[0].verified).toBe(true);
   });
+  it("confirms the account when its own address is confirmed by code, but not for another address", async () => {
+    const { call, email } = await signUp();
+    await addChannel(call, "email", { email: "someone-else@example.com" });
+    expect((await call("GET", "/account")).data.emailVerified).toBe(false);
+    await addChannel(call, "email", { email });
+    expect((await call("GET", "/account")).data.emailVerified).toBe(true);
+  });
   it("resets a password, ending every session, without revealing who has an account", async () => {
     const { call, email } = await signUp();
     stub.reset();

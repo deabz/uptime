@@ -6,7 +6,7 @@ import { BRAND } from "../../lib/brand";
 import { decryptJson, encryptJson, hashCode, randomToken, safeEqual, sixDigitCode } from "../crypto";
 import { db, transaction } from "../db";
 import {
-  channels, deliveries, incidentEvents, incidents, maintenanceMonitors, maintenanceWindows, monitors, statusPageMonitors, statusPages, type Channel,
+  channels, deliveries, incidentEvents, incidents, maintenanceMonitors, maintenanceWindows, monitors, statusPageMonitors, statusPages, users, type Channel,
 } from "../db/schema";
 import { env } from "../env";
 import { analytics } from "../insights";
@@ -132,6 +132,10 @@ export const channelRoutes = new Hono<AppEnv>()
     if (!t?.codeHash) throw fail(400, "That code has expired. Send a new one.");
     if (!safeEqual(t.codeHash, hashCode(b.code, ch.id))) throw fail(400, "That code isn't right");
     const [r] = await db().update(channels).set({ verifiedAt: new Date(), codeHash: null, codeExpiresAt: null }).where(eq(channels.id, ch.id)).returning();
+    // The code proves they own the inbox, so don't ask them to confirm the same address twice.
+    const u = c.get("user");
+    if (ch.type === "email" && !u.emailVerifiedAt && decryptJson<{ email: string }>(ch.configEnc).email === u.email)
+      await db().update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, u.id));
     return c.json(channelView(r));
   })
   .post("/:id/test", async (c) => {
