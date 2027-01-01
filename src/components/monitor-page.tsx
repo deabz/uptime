@@ -9,7 +9,7 @@ import { ResponseChart } from "./charts";
 import { DayStrip } from "./strip";
 import { Button, cx, Dialog, Empty, Failed, LinkButton, Loading, PageHead, Panel, StatusMark, Tabs, useNow } from "./ui";
 
-const RANGES = [["24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"], ["90d", "90 days"], ["1y", "1 year"]] as const;
+const RANGES = [["24h", "Day"], ["7d", "Week"], ["30d", "Month"], ["90d", "90 days"], ["1y", "Year"]] as const;
 const DAYS = { "24h": 1, "7d": 7, "30d": 30, "90d": 90, "1y": 365 };
 const sentence: Record<string, string> = { UP: "Responding normally", DOWN: "Not responding correctly", DEGRADED: "Responding, but slowly", PAUSED: "Checks are paused", PENDING: "Waiting for a clear result", MAINTENANCE: "In planned maintenance" };
 
@@ -65,12 +65,14 @@ function Checks({ id }: { id: string }) {
   const q = filter === "failed" ? "&failed=true" : "";
   const { data } = useApi<{ checks: CheckRow[]; next: number | null }>(`/monitors/${id}/checks?x=1${q}`, 10_000);
   const seen = new Set(data?.checks.map((c) => c.id)), rows = [...(data?.checks ?? []), ...older.filter((c) => !seen.has(c.id))];
+  const [all, setAll] = useState(false), visible = all ? rows : rows.slice(0, 12);
   const cursor = next === undefined ? data?.next : next;
   return (
     <Panel title="Every check" aside={<div className="flex flex-wrap items-center gap-2"><Tabs label="Filter checks" value={filter} onChange={(v) => { setFilter(v); setOlder([]); setNext(undefined); }} options={[["all", "All"], ["failed", "Failed"]]} /><a href={`/api/v1/monitors/${id}/export.csv`} className="inline-flex h-8 items-center gap-2 rounded-[10px] px-3 text-[13px] font-semibold text-dim hover:text-ink"><Download className="size-4" />CSV</a></div>}>
-      {!data ? <Loading rows={3} h="h-10" /> : !rows.length ? <Empty title={filter === "failed" ? "No failed checks" : "No checks yet"} /> : <ul className="text-sm">{rows.map((c) => (
+      {!data ? <Loading rows={3} h="h-10" /> : !rows.length ? <Empty title={filter === "failed" ? "No failed checks" : "No checks yet"} /> : <ul className="text-sm">{visible.map((c) => (
         <li key={c.id} className="border-b border-line last:border-0"><button type="button" onClick={() => setOpen(c)} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-white/[.04]"><StatusMark status={c.ok ? (c.status === "DEGRADED" ? "DEGRADED" : "UP") : c.status === "MAINTENANCE" ? "MAINTENANCE" : "DOWN"} label={false} /><span className="num shrink-0 text-dim">{dateTime(c.checkedAt)}</span><span className="min-w-0 flex-1 truncate max-sm:hidden">{c.errorMessage ?? (c.httpStatus ? `HTTP ${c.httpStatus}` : "Passed")}</span><span className="num ml-auto shrink-0">{c.ok ? ms(c.responseMs) : "Failed"}</span></button></li>))}</ul>}
-      {cursor && <Button size="sm" className="mt-4" onClick={async () => { const r = await call<{ checks: CheckRow[]; next: number | null }>("GET", `/monitors/${id}/checks?before=${cursor}${q}`); setOlder((o) => [...o, ...r.checks]); setNext(r.next); }}>Show older checks</Button>}
+      {!all && rows.length > 12 && <Button size="sm" className="mt-4" onClick={() => setAll(true)}>Show {rows.length - 12} more</Button>}
+      {all && cursor && <Button size="sm" className="mt-4" onClick={async () => { const r = await call<{ checks: CheckRow[]; next: number | null }>("GET", `/monitors/${id}/checks?before=${cursor}${q}`); setOlder((o) => [...o, ...r.checks]); setNext(r.next); }}>Show older checks</Button>}
       <Dialog open={!!open} onClose={() => setOpen(null)} title={open?.ok ? "Check passed" : "Check failed"}>{open && <CheckDetail c={open} />}</Dialog>
     </Panel>
   );

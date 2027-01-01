@@ -18,9 +18,9 @@ export async function checkPassword(user: User | undefined, password: string) {
   return Boolean(user && ok);
 }
 
-export async function createSession(userId: string, userAgent?: string) {
+export async function createSession(userId: string, userAgent?: string, ip?: string) {
   const token = randomToken();
-  await db().insert(sessions).values({ tokenHash: sha256(token), userId, userAgent: userAgent?.slice(0, 300), expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000) });
+  await db().insert(sessions).values({ tokenHash: sha256(token), userId, userAgent: userAgent?.slice(0, 300), ip, expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000) });
   return token;
 }
 

@@ -1,5 +1,6 @@
 import { and, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db, transaction } from "../db";
+import { dbErrorReason } from "../db/explain";
 import { channels, deliveries, incidentEvents, users, type Delivery } from "../db/schema";
 import { env } from "../env";
 import { log } from "../log";
@@ -14,8 +15,12 @@ async function claim(limit: number): Promise<Delivery[]> {
     const due = await tx.select({ id: deliveries.id }).from(deliveries).where(and(
       eq(deliveries.status, "pending"), lte(deliveries.nextAttemptAt, sql`now()`), or(isNull(deliveries.leaseUntil), lt(deliveries.leaseUntil, sql`now()`)),
       // "Recovered" must not overtake a "down" alert that's still being retried.
-      sql`not (${deliveries.kind} = 'recovery' and exists (select 1 from notification_deliveries d where d.incident_id = ${deliveries.incidentId}
-            and d.channel_id = ${deliveries.channelId} and d.kind = 'down' and d.status = 'pending'))`,
+      // Each account gets a fifth of a batch, so one with many slow webhooks can't hold up everyone else's alerts.
+      sql`${deliveries.id} in (select id from (
+            select id, row_number() over (partition by user_id order by next_attempt_at) n from notification_deliveries r
+            where status = 'pending' and next_attempt_at <= now() and (lease_until is null or lease_until < now())
+              and not (kind = 'recovery' and exists (select 1 from notification_deliveries d where d.incident_id = r.incident_id
+                and d.channel_id = r.channel_id and d.kind = 'down' and d.status = 'pending'))) q where n <= ${Math.ceil(limit / 5)})`,
     )).orderBy(deliveries.nextAttemptAt).limit(limit).for("update", { skipLocked: true });
     if (!due.length) return [];
     return tx.update(deliveries).set({ leaseUntil: sql`now() + interval '90 seconds'`, attempts: sql`${deliveries.attempts} + 1` })
@@ -37,11 +42,13 @@ export async function deliver(d: Delivery): Promise<Delivery> {
     // A hard daily cap, so a flapping site can't run up an SMS bill.
     if (d.channelType === "sms" && await rateLimit(`sms:${d.userId}`, env().SMS_DAILY_LIMIT_PER_USER, 86_400))
       throw new SendError(`Daily SMS limit reached (${env().SMS_DAILY_LIMIT_PER_USER})`, true);
+    if (d.channelType === "email" && await rateLimit(`email:${d.userId}`, env().EMAIL_DAILY_LIMIT_PER_USER, 86_400))
+      throw new SendError(`Daily email limit reached (${env().EMAIL_DAILY_LIMIT_PER_USER})`, true);
     const providerId = await sendToChannel(row.ch, d.payload, d.id, row.tz);
     log.info({ delivery: d.id, channel: d.channelType, kind: d.kind }, "alert accepted by provider");
     return save({ status: "sent", sentAt: new Date(), providerId, lastError: null }, `${name} sent`);
   } catch (e) {
-    const err = e instanceof SendError ? e : new SendError((e as Error).message);
+    const err = e instanceof SendError ? e : new SendError(dbErrorReason(e));
     const final = err.permanent || d.attempts >= MAX_ATTEMPTS || d.kind === "test"; // a test reports its result immediately
     log.warn({ delivery: d.id, channel: d.channelType, attempt: d.attempts, final, err: err.message }, "alert not accepted");
     if (final) return save({ status: "failed", lastError: err.message }, `${name} failed: ${err.message}`);
@@ -52,6 +59,6 @@ export async function deliver(d: Delivery): Promise<Delivery> {
 
 export async function dispatchDue(limit = 25): Promise<number> {
   const due = await claim(limit);
-  await Promise.all(due.map((d) => deliver(d).catch((e) => log.error({ err: String(e), delivery: d.id }, "could not record delivery"))));
+  await Promise.all(due.map((d) => deliver(d).catch((e) => log.error({ err: dbErrorReason(e), delivery: d.id }, "could not record delivery"))));
   return due.length;
 }

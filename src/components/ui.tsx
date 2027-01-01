@@ -25,7 +25,7 @@ export function LinkButton({ look = "plain", size = "md", className, ...p }: Com
   return <Link {...p} className={cx(buttonBase, buttonStyles[look], sizes[size], className as string)} />;
 }
 
-const control = "w-full rounded-[10px] border border-line-2 bg-night/60 px-3 text-sm text-ink placeholder:text-faint transition-colors hover:border-white/25 focus:border-violet focus:outline-none focus:ring-2 focus:ring-violet/30";
+const control = "w-full rounded-[10px] border border-line-2 bg-night/60 px-3 text-base text-ink sm:text-sm placeholder:text-faint transition-colors hover:border-white/25 focus:border-violet focus:outline-none focus:ring-2 focus:ring-violet/30";
 export const Input = (p: ComponentProps<"input">) => <input {...p} className={cx(control, "h-10", p.className)} />;
 export const Textarea = (p: ComponentProps<"textarea">) => <textarea {...p} className={cx(control, "min-h-24 py-2", p.className)} />;
 export const Select = (p: ComponentProps<"select">) => <select {...p} className={cx(control, "h-10 [&>option]:bg-slate", p.className)} />;

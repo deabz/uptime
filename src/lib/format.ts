@@ -34,3 +34,5 @@ export const dateTime = (d: string | Date, timeZone?: string) =>
 export const shortTime = (d: string | Date) => new Date(d).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 export const shortDate = (d: string | Date) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 export const host = (target: string) => { try { return new URL(target).host; } catch { return target; } };
+/** Daily and longer totals are added up in UTC days. Shown in local time, they'd land on the day before for anyone west of Greenwich. */
+export const shortDay = (d: string | Date) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });

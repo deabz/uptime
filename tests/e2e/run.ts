@@ -21,7 +21,7 @@ const sim = await startSimulator(), stub = await startProviderStub();
 const env = {
   ...process.env, NODE_ENV: "production" as const, PORT: String(PORT), DATABASE_URL: url.href, APP_URL: APP, APP_SECRET: "e2e-secret-".repeat(4), LOG_LEVEL: "warn", TRUSTED_PROXY_HOPS: "0",
   EMAIL_FROM: "alerts@example.com", RESEND_API_KEY: "re_e2e", RESEND_API_BASE: stub.url, TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "t", TWILIO_FROM: "+15005550006", TWILIO_API_BASE: stub.url,
-  UNSAFE_TEST_ALLOW_HOSTS: `127.0.0.1:${sim.port}`,
+  UNSAFE_TEST_ALLOW_HOSTS: `127.0.0.1:${sim.port}`, CONNECTIVITY_CHECK_URLS: "",
 };
 const procs: ChildProcess[] = [];
 const start = (args: string[]) => { const p = spawn("node", args, { env, stdio: "inherit" }); procs.push(p); return p; };

@@ -18,10 +18,10 @@ function useForm(submit: (v: Record<string, string>) => Promise<unknown>) {
 const Shell = ({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) => <><h1 className="display text-3xl">{title}</h1>{sub && <p className="mt-2 text-dim">{sub}</p>}<div className="mt-7">{children}</div></>;
 const Top = ({ text }: { text: string | null }) => (text ? <p role="alert" className="rounded-[10px] border border-down/30 bg-down/10 px-3 py-2.5 text-sm">{text}</p> : null);
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, open }: { next: string; open: boolean }) {
   const router = useRouter();
   const f = useForm(async (v) => { await call("POST", "/auth/login", v); router.replace(next); router.refresh(); });
-  return <Shell title="Log in" sub={<>New here? <Link href="/register" className={link}>Create an account</Link></>}><form onSubmit={f.onSubmit} className="grid gap-4"><Top text={f.top} />
+  return <Shell title="Log in" sub={open && <>New here? <Link href="/register" className={link}>Create an account</Link></>}><form onSubmit={f.onSubmit} className="grid gap-4"><Top text={f.top} />
     <Field label="Email" error={f.err("email")}>{(p) => <Input {...p} name="email" type="email" autoComplete="email" required autoFocus />}</Field>
     <Field label="Password" error={f.err("password")}>{(p) => <Input {...p} name="password" type="password" autoComplete="current-password" required />}</Field>
     <Button type="submit" look="primary" busy={f.busy}>Log in</Button><Link href="/forgot" className="text-sm text-dim hover:text-ink">Forgot your password?</Link></form></Shell>;
@@ -35,6 +35,7 @@ export function RegisterForm() {
     <Field label="Password" hint="At least 10 characters." error={f.err("password")}>{(p) => <Input {...p} name="password" type="password" autoComplete="new-password" minLength={10} required />}</Field>
     <Button type="submit" look="primary" busy={f.busy}>Create account</Button></form></Shell>;
 }
+export const Closed = () => <Shell title="Sign-ups are closed" sub="This site is private. If you already have an account, you can still log in."><LinkButton look="primary" href="/login">Log in</LinkButton></Shell>;
 export function ForgotForm() {
   const [sent, setSent] = useState(false);
   const f = useForm(async (v) => { await call("POST", "/auth/forgot", v); setSent(true); });

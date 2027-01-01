@@ -8,13 +8,13 @@ import { db, transaction } from "../db";
 import {
   channels, deliveries, incidentEvents, incidents, maintenanceMonitors, maintenanceWindows, monitors, statusPageMonitors, statusPages, users, type Channel,
 } from "../db/schema";
-import { env } from "../env";
+import { emailConfigured, env } from "../env";
 import { analytics } from "../insights";
 import { deliver } from "../notify/dispatch";
 import { channelConfig, channelLabel, discordUserId, sendEmail, sendSms, type ChannelType } from "../notify/providers";
 import { accountEmail } from "../notify/templates";
 import { RANGES, type Range } from "../stats";
-import { body, csv, csvResponse, fail, limit, notFound, ownMonitors, parse, requireUser, sessionOnly, uuid, type AppEnv } from "./core";
+import { body, csv, csvResponse, fail, limit, notFound, ownMonitors, parse, requireUser, sessionOnly, uuid, type AppEnv, type Ctx } from "./core";
 
 /* ------------------------------------------------------------- incidents */
 
@@ -86,8 +86,12 @@ const own = async (userId: string, id: string) => {
   if (!ch) throw notFound("Channel");
   return ch;
 };
-const codeLimits = async (c: Parameters<typeof limit>[0], userId: string, ch: { type: string }) => {
+const codeLimits = async (c: Ctx, ch: { type: string }) => {
+  const u = c.get("user"), userId = u.id;
+  // Texts cost money, so they need more than a throwaway account.
+  if (ch.type === "sms" && emailConfigured() && !u.emailVerifiedAt) throw fail(403, "Confirm your email before adding a phone number");
   await limit(c, `code:${userId}`, 5, 900);
+  await limit(c, `code-day:${userId}`, 20, 86_400); // also caps how many codes anyone can guess at
   if (ch.type === "sms") await limit(c, `sms:${userId}`, env().SMS_DAILY_LIMIT_PER_USER, 86_400);
 };
 
@@ -100,7 +104,7 @@ export const channelRoutes = new Hono<AppEnv>()
     if ((await db().$count(channels, eq(channels.userId, userId))) >= 50) throw fail(422, "You can have up to 50 channels");
     const cfg = parse(channelConfig[b.type], b.type === "webhook" ? { ...b.config, secret: randomToken(24) } : b.config);
     const needsCode = b.type === "email" || b.type === "sms";
-    if (needsCode) await codeLimits(c, userId, b);
+    if (needsCode) await codeLimits(c, b);
     const [ch] = await db().insert(channels).values({
       userId, type: b.type, name: b.name, configEnc: encryptJson(cfg), label: channelLabel(b.type, cfg), verifiedAt: needsCode ? null : new Date(),
     }).returning();
@@ -125,7 +129,7 @@ export const channelRoutes = new Hono<AppEnv>()
     const ch = await own(c.get("user").id, uuid(c));
     if (ch.verifiedAt) throw fail(409, "This channel is already verified");
     if (ch.type !== "email" && ch.type !== "sms") throw fail(409, "This channel doesn't need a code");
-    await codeLimits(c, ch.userId, ch);
+    await codeLimits(c, ch);
     try { await sendCode(ch); } catch (e) { throw fail(502, (e as Error).message); }
     return c.json({ ok: true });
   })

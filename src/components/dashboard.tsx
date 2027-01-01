@@ -4,10 +4,10 @@ import { Check, Pause, Pencil, Play, Plus, RefreshCw, Search, Trash2 } from "luc
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { act, call, useApi } from "@/lib/api";
-import { ago, duration, host, ms, percent } from "@/lib/format";
-import type { Account, ChannelView, DeliveryView, MonitorCard, Overview } from "@/lib/types";
-import { CheckStrip } from "./strip";
-import { Button, Confirm, Count, cx, Dialog, Failed, Field, Input, LinkButton, Loading, PageHead, Panel, Select, StatusMark, useNow } from "./ui";
+import { ago, duration, host, ms, percent, shortTime } from "@/lib/format";
+import type { Account, ChannelView, DeliveryView, Gap, MonitorCard, Overview } from "@/lib/types";
+import { CheckStrip, DayGrid } from "./strip";
+import { Button, Confirm, Count, cx, Dialog, Failed, Field, Input, LinkButton, PageHead, Panel, Select, StatusMark, useNow } from "./ui";
 
 export function Dashboard() {
   const { data: monitors, error } = useApi<MonitorCard[]>("/monitors", 10_000);
@@ -25,7 +25,7 @@ export function Dashboard() {
   const groups = useMemo(() => { const g = new Map<string, MonitorCard[]>(); for (const m of shown) g.set(m.groupName ?? "", [...(g.get(m.groupName ?? "") ?? []), m]); return [...g].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b))); }, [shown]);
 
   if (error && !monitors) return <Failed error={error} />;
-  if (!monitors || !o) return <Loading rows={4} h="h-36" />;
+  if (!monitors || !o) return <DashboardSkeleton />;
   if (!monitors.length) return <Onboarding />;
 
   const ids = [...picked].filter((id) => monitors.some((m) => m.id === id));
@@ -34,7 +34,7 @@ export function Dashboard() {
   const sites = (c: number) => `${c} site${c === 1 ? "" : "s"}`;
   const headline = n("DOWN") ? `${n("DOWN")} of ${sites(o.total)} ${n("DOWN") === 1 ? "is" : "are"} down` : n("DEGRADED") ? `Everything's up, ${n("DEGRADED")} running slow` : n("UP") === o.total ? (o.total === 1 ? "Your site is up" : `All ${o.total} sites are up`) : n("UP") ? `${sites(n("UP"))} up, none down` : n("PENDING") ? "Waiting for the first check" : "Nothing is being checked right now";
   const stats: [string, React.ReactNode][] = [
-    ["Uptime, 30 days", o.uptime30d === null ? "No data" : <Count key="u" value={o.uptime30d} format={percent} />], ["Average response, 24 h", o.avgResponseMs === null ? "No data" : <Count key="r" value={o.avgResponseMs} format={ms} />],
+    ["Uptime, 30 days", o.uptime30d === null ? "No data" : <Count key="u" value={o.uptime30d} format={percent} />], ["Average response", o.avgResponseMs === null ? "No data" : <Count key="r" value={o.avgResponseMs} format={ms} />],
     ["Active incidents", <Count key="a" value={o.incidentsActive} />], ["Incidents in total", <Count key="t" value={o.incidentsTotal} />],
   ];
   return (
@@ -48,6 +48,9 @@ export function Dashboard() {
       {o.active.length > 0 && <div className="mb-7 grid gap-2">{o.active.map((i) => (
         <Link key={i.id} href={`/incidents/${i.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-down/35 bg-down/10 px-4 py-3 text-sm transition-colors hover:bg-down/15"><StatusMark status="DOWN" /><span className="font-semibold">{i.name}</span><span className="text-dim">{i.reason}</span><span className="num ml-auto text-dim">for {duration((now - +new Date(i.startedAt)) / 1000)}</span></Link>))}</div>}
 
+      <Gaps gaps={o.gaps} />
+      <Panel title="Last 24 hours" className="mb-7"><DayGrid grid={o.grid} gaps={o.gaps} rows={[...monitors].filter((m) => m.status !== "PAUSED" || o.grid[m.id]).sort((a, b) => Number(b.status === "DOWN") - Number(a.status === "DOWN")).slice(0, 15)} />{monitors.length > 15 && <p className="mt-3 text-sm text-faint">Showing 15 of {monitors.length} monitors.</p>}</Panel>
+
       <div className="mb-5 flex flex-wrap gap-2">
         <div className="relative min-w-48 flex-1"><Search className="absolute top-3 left-3 size-4 text-faint" aria-hidden /><Input aria-label="Search monitors" placeholder="Search by name, address, group or tag" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" /></div>
         <Select aria-label="Filter by status" className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option>{[["UP", "Up"], ["DOWN", "Down"], ["DEGRADED", "Slow"], ["MAINTENANCE", "Maintenance"], ["PAUSED", "Paused"], ["PENDING", "Waiting"]].map(([v, t]) => <option key={v} value={v}>{t}{o.counts[v] ? ` (${o.counts[v]})` : ""}</option>)}</Select>
@@ -55,7 +58,7 @@ export function Dashboard() {
       </div>
 
       <AnimatePresence>{ids.length > 0 && (
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} className="glass fixed inset-x-4 bottom-4 z-20 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center gap-1 rounded-2xl !bg-lift/90 p-2 shadow-2xl">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} className="glass fixed inset-x-4 bottom-18 z-20 lg:bottom-4 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center gap-1 rounded-2xl !bg-lift/90 p-2 shadow-2xl">
           <span className="num px-3 text-sm font-semibold">{ids.length} selected</span>
           <Button size="sm" look="ghost" onClick={() => run("pause", "Monitors paused")}>Pause</Button><Button size="sm" look="ghost" onClick={() => run("resume", "Monitors resumed")}>Resume</Button><Button size="sm" look="ghost" onClick={() => setBulk("group")}>Group</Button><Button size="sm" look="ghost" onClick={() => setBulk("tag")}>Tag</Button><Button size="sm" look="ghost" className="!text-down" onClick={() => setBulk("delete")}>Delete</Button><Button size="sm" look="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
         </motion.div>)}</AnimatePresence>
@@ -65,7 +68,7 @@ export function Dashboard() {
       {!shown.length && <p className="py-10 text-dim">No monitors match. <button type="button" className="font-semibold text-ink underline underline-offset-4" onClick={() => { setQ(""); setStatus(""); setTag(""); }}>Clear filters</button></p>}
       {groups.map(([g, list]) => (
         <section key={g} className="mb-7">{(g || groups.length > 1) && <h2 className="title mb-3 text-base">{g || "Ungrouped"}</h2>}
-          <div className="grid gap-3 md:grid-cols-2"><AnimatePresence mode="popLayout">{list.map((m) => <Card key={m.id} m={m} now={now} picked={picked.has(m.id)} onPick={() => setPicked((p) => { const s = new Set(p); if (!s.delete(m.id)) s.add(m.id); return s; })} />)}</AnimatePresence></div>
+          <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr))]"><AnimatePresence mode="popLayout">{list.map((m) => <Card key={m.id} m={m} now={now} picked={picked.has(m.id)} onPick={() => setPicked((p) => { const s = new Set(p); if (!s.delete(m.id)) s.add(m.id); return s; })} />)}</AnimatePresence></div>
         </section>))}
 
       <div className="mt-10 grid gap-3 lg:grid-cols-2">
@@ -73,6 +76,26 @@ export function Dashboard() {
         <Panel title="Recent alerts" aside={<Link href="/notifications" className="text-sm text-dim hover:text-ink">All alerts</Link>}>{sent?.length ? <ul className="divide-y divide-line text-sm">{sent.map((d) => <DeliveryRow key={d.id} d={d} now={now} />)}</ul> : <p className="py-2 text-sm text-dim">No alerts sent yet. You&rsquo;ll see each one here, with whether it was accepted.</p>}</Panel>
       </div>
     </>
+  );
+}
+
+/** Same shape as the page it stands in for, so nothing jumps when the data lands. */
+function DashboardSkeleton() {
+  return (
+    <div role="status" aria-label="Loading your monitors">
+      <div className="mb-7 flex justify-between"><div className="skeleton h-11 w-72 max-w-[60%]" /><div className="skeleton h-10 w-32" /></div>
+      <div className="mb-7 grid grid-cols-2 gap-5 border-y border-line py-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i}><div className="skeleton mb-2 h-3 w-24" /><div className="skeleton h-6 w-16" /></div>)}</div>
+      <div className="skeleton mb-7 h-52 !rounded-2xl" /><div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr))]">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-52 !rounded-2xl" />)}</div>
+    </div>
+  );
+}
+
+/** A monitor that was off can't claim everything was fine, so it says so. */
+function Gaps({ gaps }: { gaps: Gap[] }) {
+  if (!gaps.length) return null;
+  const total = gaps.reduce((a, g) => a + (+new Date(g.endedAt) - +new Date(g.startedAt)) / 1000, 0), one = gaps.length === 1 ? gaps[0] : null;
+  return (
+    <div role="status" className="mb-7 rounded-xl border border-slow/35 bg-slow/[.07] px-4 py-3 text-sm"><span className="font-semibold">Nothing was checked for {duration(total)} in the last day{one ? `, from ${shortTime(one.startedAt)} to ${shortTime(one.endedAt)}` : `, across ${gaps.length} gaps`}.</span> <span className="text-dim">The server was off or asleep, so outages then would have been missed. That time isn&rsquo;t counted in your uptime.</span></div>
   );
 }
 
@@ -99,7 +122,7 @@ function Card({ m, now, picked, onPick }: { m: MonitorCard; now: number; picked:
         <StatusMark status={m.status} />
       </div>
       <CheckStrip ticks={m.ticks} className={cx("relative z-[1] mt-5", paused && "opacity-40")} />
-      <div className="mt-4 flex items-center gap-5 text-sm"><span className="num"><span className="text-faint">Response </span>{ms(m.lastResponseMs)}</span><span className="num"><span className="text-faint">30 days </span>{percent(m.uptime?.d30)}</span><span className="num ml-auto text-faint max-sm:hidden">{m.lastCheckedAt ? ago(m.lastCheckedAt, now) : "Not checked yet"}</span></div>
+      <div className="mt-4 flex items-center gap-5 text-sm"><span className="num"><span className="text-faint">Response </span>{ms(m.lastResponseMs)}</span><span className="num"><span className="text-faint max-sm:hidden">30 days </span>{percent(m.uptime?.d30)}</span><span className="num ml-auto text-faint">{m.lastCheckedAt ? ago(m.lastCheckedAt, now) : "Not checked yet"}</span></div>
       <div className="relative z-[1] mt-3 -mb-2 flex items-center border-t border-line pt-2">
         <div className="flex min-w-0 flex-1 gap-1.5 overflow-hidden">{m.tags.map((t) => <span key={t} className="truncate rounded-md bg-white/[.07] px-2 py-0.5 text-xs text-dim">{t}</span>)}</div>
         {!paused && <button type="button" className={tool} title="Check now" aria-label={`Check ${m.name} now`} onClick={() => act(() => call("POST", `/monitors/${m.id}/check`), "Checking now", "/monitors")}><RefreshCw className="size-4" /></button>}

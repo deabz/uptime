@@ -76,8 +76,15 @@ async function dnsCheck(m: CheckConfig): Promise<Omit<CheckResult, "at">> {
     : { ok, responseMs, errorCode: "DNS_MISMATCH", errorMessage: `${m.dnsRecordType} record is ${records.join(", ").slice(0, 150)}, expected ${m.dnsExpected}` };
 }
 
-/** Runs one check. Never throws: every failure becomes a result. */
+/** Postgres refuses NUL in text and half an emoji in JSON. */
+const clean = <T extends string | undefined>(s: T) => s?.replace(/\0|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd") as T;
 export async function runCheck(m: CheckConfig): Promise<CheckResult> {
+  const r = await run(m), c = r.cert;
+  return { ...r, errorMessage: clean(r.errorMessage), cert: c && { ...c, subject: clean(c.subject), issuer: clean(c.issuer), altNames: clean(c.altNames) } };
+}
+
+/** Runs one check. Never throws: every failure becomes a result. */
+async function run(m: CheckConfig): Promise<CheckResult> {
   const at = new Date();
   try {
     if (m.type === "dns") return { at, ...(await dnsCheck(m)) };

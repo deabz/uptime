@@ -14,8 +14,8 @@ export function pool(): pg.Pool {
   if (!g.__pool) {
     g.__pool = new pg.Pool({
       connectionString: env().DATABASE_URL,
-      ssl: env().DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
-      max: 15,
+      ssl: env().DATABASE_CA ? { ca: env().DATABASE_CA } : env().DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
+      max: env().DATABASE_POOL_MAX, // small on purpose: hosted poolers often allow 15 in total, shared with the old copy during a deploy
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 30_000,
       keepAlive: true,

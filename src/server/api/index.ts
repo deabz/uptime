@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
+import { dbErrorReason } from "../db/explain";
 import { log } from "../log";
-import { workerHealth } from "../worker";
+import { version, workerHealth } from "../worker";
 import { accountRoutes, authRoutes, keyRoutes } from "./auth";
 import { csrf } from "./core";
 import { analyticsRoute, channelRoutes, deliveryRoutes, hookRoutes, incidentRoutes, maintenanceRoutes, statusPageRoutes } from "./manage";
@@ -14,7 +15,7 @@ export const api = new Hono().basePath("/api")
   .use(csrf)
   /** Point an outside monitor here. 503 means checks or alerts have stopped. */
   .get("/health", async (c) => {
-    try { const h = await workerHealth(); return c.json(h, h.ok ? 200 : 503); }
+    try { const h = await workerHealth(); return c.json({ ...h, version: version() }, h.ok ? 200 : 503); }
     catch { return c.json({ ok: false, error: "database unavailable" }, 503); }
   })
   /** For the host's own restarts: only asks whether this process is serving. */
@@ -35,6 +36,6 @@ export const api = new Hono().basePath("/api")
 api.notFound((c) => c.json({ error: "Not found" }, 404));
 api.onError((err, c) => {
   if (err instanceof HTTPException) return err.res ?? c.json({ error: err.message }, err.status);
-  log.error({ err: err.message, cause: (err.cause as Error)?.message, path: c.req.path }, "unhandled API error");
+  log.error({ err: dbErrorReason(err), path: c.req.path }, "unhandled API error");
   return c.json({ error: "Something went wrong on our side. Try again." }, 500);
 });

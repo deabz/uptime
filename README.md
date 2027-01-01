@@ -9,6 +9,8 @@ Website monitoring that runs around the clock. It checks your sites every 5 minu
 - **Checks:** websites and APIs (status codes, keywords, JSON rules, custom methods, headers and bodies), TCP ports, DNS records and SSL certificates
 - **Fewer false alarms:** a failure is retried before it counts as an outage, and both the number of retries and the gap are configurable
 - **Alerts:** email (Resend or SMTP), SMS (Twilio), Discord, Slack, Telegram, browser notifications and signed webhooks, chosen per monitor
+- **Won't blame a site for its own problems:** before calling an outage, it checks that this server's own connection works
+- **Honest gaps:** if the server was off or asleep, the dashboard says when, and doesn't count it as uptime
 - **Incidents:** automatic timelines, notes, causes and downtime
 - **Maintenance windows:** quiet alerts, and no effect on uptime
 - **Public status pages:** your title, colour and logo
@@ -77,7 +79,7 @@ Every variable is listed and explained in [`.env.example`](.env.example). Only `
 
 ### SMS
 
-Create a [Twilio](https://www.twilio.com) account and set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM`. Each text is charged by Twilio. Trial accounts can only text numbers you've verified with Twilio. `SMS_DAILY_LIMIT_PER_USER` and `SMS_ALLOWED_PREFIXES` cap what can be spent. Set both before you open sign-ups to the public.
+Create a [Twilio](https://www.twilio.com) account and set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM`. Each text is charged by Twilio. Trial accounts can only text numbers you've verified with Twilio. `SMS_DAILY_LIMIT_PER_USER`, `SMS_DAILY_LIMIT_TOTAL` and `SMS_ALLOWED_PREFIXES` (such as `+44`) cap what can be spent. Set both before you open sign-ups to the public.
 
 ### Everything else
 
@@ -108,6 +110,8 @@ These are paid plans, for the reason above. Later pushes to `main` deploy once C
 
 Build the Dockerfile. Run the image as it is for the site, and with `node dist/index.cjs` for the worker. To run both in one container, set `RUN_WORKER_IN_WEB=true`.
 
+**Hosts that sleep.** On a free plan that sleeps when idle, nothing is checked while it sleeps. Settings > System shows how long it was off. Use an always-on plan, or have an outside monitor request `/api/health` every 5 minutes.
+
 If sign-in limits trigger for everyone at once, `TRUSTED_PROXY_HOPS` is wrong for your host: it should be the number of proxies in front of the app.
 
 ## Monitor the monitor
@@ -133,6 +137,8 @@ The end-to-end test runs the production build in a real browser: sign up, confir
 
 - **SSRF:** every address is resolved once, every result is checked, and the connection goes to exactly the address that was checked, which also stops DNS rebinding. Redirects are checked again. Private, local, reserved and cloud metadata addresses are refused.
 - **Accounts:** Argon2id passwords, hashed session and API tokens, HttpOnly SameSite cookies, origin checks, and rate limits.
+- **Supabase:** row-level security is on for every table, so nothing can be read through Supabase's public web API.
+- **Scripts:** every page carries a one-time nonce, so injected scripts can't run.
 - **Stored secrets:** custom headers and channel settings are encrypted with AES-256-GCM, and header values are never sent back to the browser.
 - **Hosted databases:** `DATABASE_SSL=true` encrypts the connection but doesn't verify the server's certificate, because many providers use their own authority.
 

@@ -35,6 +35,18 @@ export async function recentTicks(ids: string[], n = 48) {
   for (const x of r) (out.get(x.id) ?? out.set(x.id, []).get(x.id)!).push({ at: new Date(x.at).toISOString(), s: x.s, ms: x.ms });
   return out;
 }
+/** The last 24 hours for every monitor, in the same half-hour slots, so problems line up across sites. */
+export async function dayGrid(userId: string) {
+  const r = await rows<{ id: string; slot: number; n: string; failed: string; slow: string; maint: string; ms: string | null }>(sql`
+    select m.id, 47 - floor(extract(epoch from now() - c.checked_at) / 1800)::int slot, count(*) n, count(*) filter (where not c.ok and c.status <> 'MAINTENANCE') failed,
+      count(*) filter (where c.status = 'DEGRADED') slow, count(*) filter (where c.status = 'MAINTENANCE') maint, avg(c.response_ms) filter (where c.ok) ms
+    from monitors m join checks c on c.monitor_id = m.id where m.user_id = ${userId} and c.checked_at > now() - interval '24 hours' and c.checked_at <= now() group by 1, 2`);
+  const out: Record<string, (GridCell | null)[]> = {};
+  for (const x of r) (out[x.id] ??= Array<GridCell | null>(48).fill(null))[Math.max(0, Math.min(47, x.slot))] =
+    { n: Number(x.n), failed: Number(x.failed), slow: Number(x.slow), maint: Number(x.maint), ms: num(x.ms) === null ? null : Math.round(num(x.ms)!) };
+  return out;
+}
+export type GridCell = { n: number; failed: number; slow: number; maint: number; ms: number | null };
 export type Tick = { at: string; s: string; ms: number | null };
 
 export async function dailyUptime(ids: string[], days: number) {

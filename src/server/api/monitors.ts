@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import net from "node:net";
 import { z } from "zod";
 import { decryptJson, encryptJson } from "../crypto";
@@ -8,7 +8,8 @@ import { checks, incidentEvents, incidents, maintenanceMonitors, maintenanceWind
 import { env } from "../env";
 import { runCheck } from "../engine/checker";
 import { assertHostAllowed } from "../engine/ssrf";
-import { accountSummary, dailyUptime, RANGES, recentTicks, responseSeries, responseSummary, uptimeFor, uptimeMany, type Range } from "../stats";
+import { accountSummary, dailyUptime, dayGrid, RANGES, recentTicks, responseSeries, responseSummary, uptimeFor, uptimeMany, type Range } from "../stats";
+import { recentGaps } from "../worker";
 import { body, csv, csvResponse, fail, limit, notFound, ownChannels, ownMonitors, parse, requireUser, uuid, type AppEnv } from "./core";
 
 const FORBIDDEN_HEADERS = new Set(["host", "content-length", "connection", "transfer-encoding", "upgrade", "expect", "te", "trailer", "proxy-authorization"]);
@@ -93,7 +94,7 @@ async function pause(tx: Tx, userId: string, ids: string[]) {
     consecutiveFailures: 0, consecutiveSuccesses: 0, firstFailureAt: null, firstSuccessAt: null,
   }).where(and(eq(monitors.userId, userId), inArray(monitors.id, ids), sql`${monitors.status} <> 'PAUSED'`)).returning({ id: monitors.id });
   if (!r.length) return 0;
-  const closed = await tx.update(incidents).set({ resolvedAt: new Date(), resolution: "Monitoring was paused during this outage" })
+  const closed = await tx.update(incidents).set({ resolvedAt: new Date() })
     .where(and(inArray(incidents.monitorId, r.map((x) => x.id)), isNull(incidents.resolvedAt))).returning({ id: incidents.id });
   if (closed.length) await tx.insert(incidentEvents).values(closed.map((i) => ({ incidentId: i.id, kind: "closed" as const, message: "Closed because monitoring was paused" })));
   return r.length;
@@ -101,6 +102,9 @@ async function pause(tx: Tx, userId: string, ids: string[]) {
 const resume = async (tx: Tx, userId: string, ids: string[]) =>
   (await tx.update(monitors).set({ status: "PENDING", statusChangedAt: new Date(), nextCheckAt: new Date() })
     .where(and(eq(monitors.userId, userId), inArray(monitors.id, ids), eq(monitors.status, "PAUSED"))).returning({ id: monitors.id })).length;
+
+/** Saving a monitor triggers a check straight away. Without a limit, repeated edits would make a port scanner. */
+const changeLimit = (c: Context, userId: string) => limit(c, `change:${userId}`, 30, 60);
 
 const rangeOf = (v?: string): Range => (v && v in RANGES ? (v as Range) : "24h");
 
@@ -114,6 +118,7 @@ export const monitorRoutes = new Hono<AppEnv>()
   })
   .post("/", async (c) => {
     const user = c.get("user");
+    await changeLimit(c, user.id);
     const { headers, channelIds, ...b } = await body(c, withTarget);
     if ((await db().$count(monitors, eq(monitors.userId, user.id))) >= env().MAX_MONITORS_PER_USER) throw fail(422, `You can have up to ${env().MAX_MONITORS_PER_USER} monitors`);
     const chosen = await ownChannels(user.id, channelIds ?? []);
@@ -130,7 +135,7 @@ export const monitorRoutes = new Hono<AppEnv>()
     const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const b = parse(withTarget, { name: "Test", ...raw });
     const saved = z.uuid().safeParse(raw.id).success ? await own(c.get("user").id, String(raw.id)) : null;
-    const r = await runCheck({ ...b, timeoutMs: Math.min(b.timeoutMs, 20_000), headersEnc: mergeHeaders(b.headers, saved?.headersEnc ?? null, saved ? sameSite(saved, b) : true) });
+    const r = await runCheck({ ...b, timeoutMs: Math.min(b.timeoutMs, 20_000), headersEnc: mergeHeaders(b.headers, saved?.headersEnc ?? null, saved ? c.get("via") === "session" && sameSite(saved, b) : true) });
     return c.json(r);
   })
   .post("/bulk", async (c) => {
@@ -179,6 +184,7 @@ export const monitorRoutes = new Hono<AppEnv>()
   })
   .patch("/:id", async (c) => {
     const userId = c.get("user").id;
+    await changeLimit(c, userId);
     const m = await own(userId, uuid(c));
     const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const current = Object.fromEntries(Object.keys(fields.shape).filter((k) => k in m).map((k) => [k, m[k as keyof Monitor]]));
@@ -186,9 +192,9 @@ export const monitorRoutes = new Hono<AppEnv>()
     const chosen = channelIds && (await ownChannels(userId, channelIds));
     const updated = await transaction(async (tx) => {
       const [u] = await tx.update(monitors).set({
-        ...b, headersEnc: mergeHeaders(headers, m.headersEnc, sameSite(m, b)),
+        ...b, headersEnc: mergeHeaders(headers, m.headersEnc, sameSite(m, b) && (c.get("via") === "session" || !changesRequest(m, b))),
         // Check again right away with the new settings, and discard any check still using the old ones.
-        ...(m.status === "PAUSED" ? {} : { nextCheckAt: new Date(), leaseToken: null, leaseUntil: null }),
+        ...(m.status === "PAUSED" ? {} : { nextCheckAt: sql`case when ${monitors.status} = 'PAUSED' then null else now() end`, leaseToken: null, leaseUntil: null }),
       }).where(and(eq(monitors.id, m.id), eq(monitors.userId, userId))).returning();
       if (m.target !== b.target) await tx.delete(sslCertificates).where(eq(sslCertificates.monitorId, m.id));
       if (chosen) {
@@ -206,9 +212,13 @@ export const monitorRoutes = new Hono<AppEnv>()
     const m = await own(c.get("user").id, uuid(c));
     if (m.status === "PAUSED") throw fail(409, "Resume this monitor before checking it");
     await limit(c, `check:${m.id}`, 6, 60);
-    await db().update(monitors).set({ nextCheckAt: new Date() }).where(eq(monitors.id, m.id));
+    await db().update(monitors).set({ nextCheckAt: new Date() }).where(and(eq(monitors.id, m.id), sql`${monitors.status} <> 'PAUSED'`));
     return c.json({ ok: true });
   });
+
+/** An API key can't see saved headers, so it mustn't be able to spend them on a different request or read the reply through an assertion. */
+const changesRequest = (m: Monitor, b: Partial<Monitor>) =>
+  (["target", "method", "body", "followRedirects", "verifyTls", "jsonAssertions", "keyword", "keywordAbsent"] as const).some((k) => k in b && JSON.stringify(b[k] ?? null) !== JSON.stringify(m[k] ?? null));
 
 /** Saved credentials are only reused for the same site, so editing the address can't leak them elsewhere. */
 function sameSite(a: { type: string; target: string }, b: { type: string; target: string }) {
@@ -219,6 +229,7 @@ export const overviewRoute = new Hono<AppEnv>().use(requireUser).get("/", async 
   const userId = c.get("user").id;
   const [summary, counts] = await Promise.all([accountSummary(userId),
     db().select({ status: monitors.status, n: sql<number>`count(*)::int` }).from(monitors).where(eq(monitors.userId, userId)).groupBy(monitors.status)]);
+  const [grid, gaps] = await Promise.all([dayGrid(userId), recentGaps(1)]);
   const [activity, active] = await Promise.all([
     db().execute(sql`select c.id, m.id "monitorId", m.name, c.checked_at at, c.ok, c.status, c.http_status "httpStatus", c.response_ms "responseMs", c.error_message error
       from monitors m cross join lateral (select * from checks where monitor_id = m.id order by checked_at desc limit 12) c
@@ -227,5 +238,5 @@ export const overviewRoute = new Hono<AppEnv>().use(requireUser).get("/", async 
       .innerJoin(monitors, eq(monitors.id, incidents.monitorId)).where(and(eq(incidents.userId, userId), isNull(incidents.resolvedAt))).orderBy(desc(incidents.startedAt)),
   ]);
   const by = Object.fromEntries(counts.map((x) => [x.status, x.n]));
-  return c.json({ total: counts.reduce((a, x) => a + x.n, 0), counts: by, ...summary, activity, active });
+  return c.json({ total: counts.reduce((a, x) => a + x.n, 0), counts: by, ...summary, activity, active, grid, gaps });
 });

@@ -1,4 +1,4 @@
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { db, transaction } from "../db";
 import { apiKeys, channels, sessions, users, type User } from "../db/schema";
 import { emailConfigured, env, pushConfigured, smsConfigured } from "../env";
 import { log } from "../log";
+import { recentGaps, version, workerHealth } from "../worker";
 import { sendEmail } from "../notify/providers";
 import { accountEmail } from "../notify/templates";
 import { body, clientIp, fail, limit, notFound, requireUser, sessionOnly, uuid, type AppEnv, type Ctx } from "./core";
@@ -18,7 +19,7 @@ const password = z.string().min(10, "Use at least 10 characters").max(200);
 const timezone = z.string().refine((t) => { try { new Intl.DateTimeFormat("en", { timeZone: t }); return true; } catch { return false; } }, "Unknown time zone");
 
 const startSession = async (c: Ctx, userId: string) =>
-  setCookie(c, cookieName(), await createSession(userId, c.req.header("user-agent")), {
+  setCookie(c, cookieName(), await createSession(userId, c.req.header("user-agent"), clientIp(c)), {
     httpOnly: true, secure: env().APP_URL.startsWith("https:"), sameSite: "Lax", path: "/", maxAge: SESSION_DAYS * 86_400,
   });
 
@@ -84,6 +85,7 @@ export const authRoutes = new Hono<AppEnv>()
     if (!userId) throw fail(400, "This reset link has expired or was already used. Ask for a new one.");
     await db().update(users).set({ passwordHash: await hashPassword(b.password) }).where(eq(users.id, userId));
     await db().delete(sessions).where(eq(sessions.userId, userId));
+    await db().delete(apiKeys).where(eq(apiKeys.userId, userId)); // whoever knew the old password may have made one
     return c.json({ ok: true });
   })
   .post("/verify", async (c) => {
@@ -112,6 +114,22 @@ export const accountRoutes = new Hono<AppEnv>()
     const [u] = await db().update(users).set(b).where(eq(users.id, c.get("user").id)).returning();
     return c.json(profile(u));
   })
+  .get("/sessions", async (c) => {
+    const here = sha256(getCookie(c, cookieName())!);
+    const list = await db().select().from(sessions).where(and(eq(sessions.userId, c.get("user").id), gt(sessions.expiresAt, sql`now()`))).orderBy(desc(sessions.lastSeenAt)).limit(50);
+    return c.json(list.map((s) => ({ current: s.tokenHash === here, userAgent: s.userAgent, ip: s.ip, createdAt: s.createdAt, lastSeenAt: s.lastSeenAt })));
+  })
+  .delete("/sessions", async (c) => {
+    const r = await db().delete(sessions).where(and(eq(sessions.userId, c.get("user").id), ne(sessions.tokenHash, sha256(getCookie(c, cookieName())!)))).returning({ id: sessions.userId });
+    return c.json({ ok: true, count: r.length });
+  })
+  .get("/system", async (c) => {
+    const e = env(), h = await workerHealth();
+    return c.json({
+      ...h, version: version(), yourAddress: clientIp(c), forwardedFor: c.req.header("x-forwarded-for") ?? null, workerInWeb: e.RUN_WORKER_IN_WEB, externalHeartbeat: !!e.HEARTBEAT_URL, registrationOpen: e.REGISTRATION_OPEN, gaps: await recentGaps(7),
+      email: emailConfigured() ? (e.RESEND_API_KEY ? "Resend" : "SMTP") : null, sms: smsConfigured(), push: pushConfigured(), retentionDays: e.RAW_RETENTION_DAYS,
+    });
+  })
   .post("/password", async (c) => {
     const u = c.get("user");
     await limit(c, `password:${u.id}`, 8, 900);
@@ -119,6 +137,7 @@ export const accountRoutes = new Hono<AppEnv>()
     if (!(await checkPassword(u, b.current))) throw fail(400, "Your current password is incorrect");
     await db().update(users).set({ passwordHash: await hashPassword(b.password) }).where(eq(users.id, u.id));
     await db().delete(sessions).where(and(eq(sessions.userId, u.id), ne(sessions.tokenHash, sha256(getCookie(c, cookieName())!))));
+    await db().delete(apiKeys).where(eq(apiKeys.userId, u.id));
     return c.json({ ok: true });
   })
   .delete("/", async (c) => {

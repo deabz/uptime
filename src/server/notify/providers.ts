@@ -1,3 +1,4 @@
+import { rateLimit } from "../ratelimit";
 /** One sender per channel type. A sender returns only if the provider accepted the message. */
 import { createHmac } from "node:crypto";
 import nodemailer from "nodemailer";
@@ -96,6 +97,7 @@ export async function sendSms(to: string, body: string): Promise<string> {
   if (!smsConfigured()) throw new SendError("SMS isn't set up on this server (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM)", true);
   const allowed = e.SMS_ALLOWED_PREFIXES.split(",").map((s) => s.trim()).filter(Boolean);
   if (allowed.length && !allowed.some((p) => to.startsWith(p))) throw new SendError("SMS to that country isn't enabled on this server", true);
+  if (await rateLimit("sms:all", e.SMS_DAILY_LIMIT_TOTAL, 86_400)) throw new SendError("This server's daily SMS limit is reached", true);
   const form = new URLSearchParams({ To: to, Body: body, [e.TWILIO_FROM!.startsWith("MG") ? "MessagingServiceSid" : "From"]: e.TWILIO_FROM! });
   if (e.APP_URL.startsWith("https:")) form.set("StatusCallback", `${e.APP_URL}/api/v1/hooks/twilio`);
   const r = await post(`${e.TWILIO_API_BASE}/2010-04-01/Accounts/${e.TWILIO_ACCOUNT_SID}/Messages.json`, form.toString(), {

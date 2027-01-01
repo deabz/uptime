@@ -88,16 +88,18 @@ export async function recordResult(monitorId: string, leaseToken: string, r: Che
     const inMaintenance = windows.some((w) => w.from <= r.at && w.to > r.at);
     const [open] = await tx.select().from(incidents).where(and(eq(incidents.monitorId, m.id), isNull(incidents.resolvedAt)));
 
-    const d = decide(m, m, { ok: r.ok, responseMs: r.responseMs, at: r.at, incidentOpen: !!open, inMaintenance });
+    // A long gap means the worker itself was offline. That time is unknown, so it's left out, and failures from before it no longer count.
+    const maxGapMs = (3 * m.intervalSeconds + (m.failureThreshold + m.recoveryThreshold) * (m.retryIntervalSeconds + m.timeoutMs / 1000) + 120) * 1000;
+    const gap = !!m.accountedAt && +r.at - +m.accountedAt > maxGapMs;
+    const state = gap ? { ...m, consecutiveFailures: 0, consecutiveSuccesses: 0, firstFailureAt: null, firstSuccessAt: null } : m;
+    const d = decide(state, m, { ok: r.ok, responseMs: r.responseMs, at: r.at, incidentOpen: !!open, inMaintenance });
 
     /* ---- uptime accounting ---- */
-    // A long gap means the worker itself was offline. That time is unknown, so it's left out.
-    const maxGapMs = (3 * m.intervalSeconds + (m.failureThreshold + m.recoveryThreshold) * m.retryIntervalSeconds + 120) * 1000;
-    const from = m.accountedAt && +r.at - +m.accountedAt <= maxGapMs ? m.accountedAt : r.at;
+    const from = m.accountedAt && !gap ? m.accountedAt : r.at;
     const clamp = (t: Date | null) => new Date(Math.min(Math.max(+(t ?? r.at), +from), +r.at));
     const add = (a: Date, b: Date, k: Kind) => account(tx, m.id, a, b, k, windows);
     const undecided = d.outcome === "unconfirmed" || d.outcome === "recovering";
-    if (d.outcome === "up" || d.outcome === "maintenance") await add(from, r.at, "upSeconds");
+    if (d.outcome === "up" || d.outcome === "maintenance") await add(from, r.at, open ? "downSeconds" : "upSeconds");
     else if (d.outcome === "still_down") await add(from, r.at, "downSeconds");
     else if (d.outcome === "opened") { const t = clamp(d.firstFailureAt); await add(from, t, "upSeconds"); await add(t, r.at, "downSeconds"); }
     else if (d.outcome === "resolved") { const t = clamp(d.firstSuccessAt); await add(from, t, "downSeconds"); await add(t, r.at, "upSeconds"); }
@@ -172,7 +174,13 @@ export async function recordResult(monitorId: string, leaseToken: string, r: Che
 export async function claimDue(limit: number): Promise<Monitor[]> {
   return transaction(async (tx) => {
     const due = await tx.select({ id: monitors.id }).from(monitors)
-      .where(and(lt(monitors.nextCheckAt, sql`now()`), or(isNull(monitors.leaseUntil), lt(monitors.leaseUntil, sql`now()`))))
+      .where(and(sql`${monitors.status} <> 'PAUSED'`,
+        // No account may hold more than a third of the slots, so one with many hanging sites can't delay everyone else's checks.
+        sql`${monitors.id} in (select id from (
+          select id, row_number() over (partition by user_id order by next_check_at)
+            + (select count(*) from monitors b where b.user_id = a.user_id and b.lease_until > now()) n
+          from monitors a where next_check_at < now() and status <> 'PAUSED' and (lease_until is null or lease_until < now())) q where n <= ${Math.ceil(env().CHECK_CONCURRENCY * 0.3)})`,
+         lt(monitors.nextCheckAt, sql`now()`), or(isNull(monitors.leaseUntil), lt(monitors.leaseUntil, sql`now()`))))
       .orderBy(monitors.nextCheckAt).limit(limit).for("update", { skipLocked: true });
     if (!due.length) return [];
     // If this worker dies, the lease expires and another one picks the monitor up.

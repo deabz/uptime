@@ -29,6 +29,7 @@ export const sessions = pgTable("sessions", {
   tokenHash: text("token_hash").primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   userAgent: text("user_agent"),
+  ip: text("ip"),
   createdAt: createdAt(),
   lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
   expiresAt: ts("expires_at").notNull(),
@@ -314,6 +315,13 @@ export const workerHeartbeats = pgTable("worker_heartbeats", {
   checksRun: integer("checks_run").notNull().default(0),
   inFlight: integer("in_flight").notNull().default(0),
 });
+
+/** Stretches when no worker was running, for example while a free host was asleep. */
+export const monitoringGaps = pgTable("monitoring_gaps", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  startedAt: ts("started_at").notNull(),
+  endedAt: ts("ended_at").notNull(),
+}, (t) => [index("monitoring_gaps_idx").on(t.endedAt)]);
 
 export type Monitor = typeof monitors.$inferSelect;
 export type Channel = typeof channels.$inferSelect;

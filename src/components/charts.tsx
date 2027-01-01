@@ -1,6 +1,6 @@
 "use client";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ms as fms, percent, shortDate, shortTime } from "@/lib/format";
+import { ms as fms, percent, shortDate, shortDay, shortTime } from "@/lib/format";
 
 const axis = { stroke: "transparent", tick: { fill: "#85838f", fontSize: 12 }, tickLine: false };
 const Box = ({ children }: { children: React.ReactNode }) => <div className="rounded-lg border border-line-2 bg-lift px-3 py-2 text-[13px] shadow-xl">{children}</div>;
@@ -42,11 +42,11 @@ export function DowntimeBars({ data, height = 220 }: { data: { at: string; downS
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={rows} margin={{ top: 8, right: 4, left: -16, bottom: 0 }}>
         <CartesianGrid vertical={false} stroke="rgb(255 255 255 / .06)" />
-        <XAxis dataKey="at" tickFormatter={(v) => shortDate(v)} minTickGap={40} {...axis} />
+        <XAxis dataKey="at" tickFormatter={(v) => shortDay(v)} minTickGap={40} {...axis} />
         <YAxis tickFormatter={(v) => `${+Number(v).toFixed(1)}m`} width={60} {...axis} />
         <Tooltip cursor={{ fill: "rgb(255 255 255 / .05)" }} content={({ active, payload }) => {
           const p = payload?.[0]?.payload as (typeof rows)[number] | undefined;
-          return active && p ? <Box><div className="text-dim">From {shortDate(p.at)}</div><div className="font-semibold">{p.minutes < 1 ? Math.round(p.downSeconds) + " seconds" : p.minutes.toFixed(1) + " minutes"} down</div><div className="text-dim">{percent(p.uptime)} uptime</div></Box> : null;
+          return active && p ? <Box><div className="text-dim">From {shortDay(p.at)}</div><div className="font-semibold">{p.minutes < 1 ? Math.round(p.downSeconds) + " seconds" : p.minutes.toFixed(1) + " minutes"} down</div><div className="text-dim">{percent(p.uptime)} uptime</div></Box> : null;
         }} />
         <Bar dataKey="minutes" fill="#ff5c6c" radius={[4, 4, 0, 0]} maxBarSize={22} animationDuration={600} />
       </BarChart>
@@ -59,8 +59,8 @@ export function TrendLine({ data, height = 220 }: { data: { at: string; avg: num
       <AreaChart data={data} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
         <defs><linearGradient id="trend" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#4f8dff" stopOpacity={0.35} /><stop offset="1" stopColor="#4f8dff" stopOpacity={0} /></linearGradient></defs>
         <CartesianGrid vertical={false} stroke="rgb(255 255 255 / .06)" />
-        <XAxis dataKey="at" tickFormatter={(v) => shortDate(v)} minTickGap={40} {...axis} /><YAxis tickFormatter={(v) => fms(v)} width={68} {...axis} />
-        <Tooltip cursor={{ stroke: "rgb(255 255 255 / .3)" }} content={({ active, payload, label }) => active && payload?.length ? <Box><div className="text-dim">From {shortDate(String(label))}</div><div className="font-semibold">{fms(Number(payload[0].value))} average</div></Box> : null} />
+        <XAxis dataKey="at" tickFormatter={(v) => shortDay(v)} minTickGap={40} {...axis} /><YAxis tickFormatter={(v) => fms(v)} width={68} {...axis} />
+        <Tooltip cursor={{ stroke: "rgb(255 255 255 / .3)" }} content={({ active, payload, label }) => active && payload?.length ? <Box><div className="text-dim">From {shortDay(String(label))}</div><div className="font-semibold">{fms(Number(payload[0].value))} average</div></Box> : null} />
         <Area dataKey="avg" type="monotone" stroke="#4f8dff" strokeWidth={2} fill="url(#trend)" dot={data.length < 3 ? { r: 4, fill: "#4f8dff" } : false} animationDuration={600} />
       </AreaChart>
     </ResponsiveContainer>

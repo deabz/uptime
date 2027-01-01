@@ -15,6 +15,13 @@
       "when": 1798773242441,
       "tag": "0001_confirm_accounts_by_code",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798774861809,
+      "tag": "0002_sessions_and_gaps",
+      "breakpoints": true
     }
   ]
 }

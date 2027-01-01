@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { DashboardPreview, EmailSample, Faq, NightStrip, UptimeSample } from "@/components/landing";
 import { LinkButton, Logo } from "@/components/ui";
 import { BRAND, REPO_URL } from "@/lib/brand";
+import { env } from "@/server/env";
 
 const checks = [
   ["Websites", "Status code, response time, redirects, and the words you expect to see on the page."],
@@ -27,14 +28,15 @@ const faq: [string, string][] = [
 export default async function Home() {
   const jar = await cookies();
   const signedIn = jar.has("session") || jar.has("__Host-session");
-  const start = signedIn ? <LinkButton look="primary" size="lg" href="/dashboard">Open dashboard</LinkButton> : <LinkButton look="primary" size="lg" href="/register">Monitor your first site</LinkButton>;
+  const open = env().REGISTRATION_OPEN;
+  const start = signedIn ? <LinkButton look="primary" size="lg" href="/dashboard">Open dashboard</LinkButton> : open ? <LinkButton look="primary" size="lg" href="/register">Monitor your first site</LinkButton> : <LinkButton look="primary" size="lg" href="/login">Log in</LinkButton>;
   return (
     <div className="overflow-x-clip">
       <header className="sticky top-0 z-30 border-b border-line bg-night/75 backdrop-blur-xl">
         <nav aria-label="Main" className="mx-auto flex h-16 max-w-6xl items-center gap-7 px-5">
           <Logo />
           <div className="flex gap-6 text-sm text-dim max-md:hidden"><a href="#checks" className="hover:text-ink">What it checks</a><a href="#alerts" className="hover:text-ink">Alerts</a><a href="#questions" className="hover:text-ink">Questions</a></div>
-          <div className="ml-auto flex gap-2">{signedIn ? <LinkButton size="sm" href="/dashboard">Dashboard</LinkButton> : <><LinkButton look="ghost" size="sm" href="/login">Log in</LinkButton><LinkButton size="sm" href="/register">Sign up</LinkButton></>}</div>
+          <div className="ml-auto flex gap-2">{signedIn ? <LinkButton size="sm" href="/dashboard">Dashboard</LinkButton> : <><LinkButton look={open ? "ghost" : "plain"} size="sm" href="/login">Log in</LinkButton>{open && <LinkButton size="sm" href="/register">Sign up</LinkButton>}</>}</div>
         </nav>
       </header>
 

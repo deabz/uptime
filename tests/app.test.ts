@@ -25,7 +25,9 @@ const addMonitor = async (call: Call, o = {}) => {
   expect(r.status, JSON.stringify(r.data)).toBe(201);
   return r.data.id as string;
 };
+const confirmEmails = () => db().execute(sql`update users set email_verified_at = now()`); // needed before texts
 const addChannel = async (call: Call, type: "email" | "sms", config: object) => {
+  if (type === "sms") await confirmEmails();
   const r = await call("POST", "/channels", { type, name: type, config });
   expect(r.data.codeSent).toBe(true);
   const code = codeIn(type === "email" ? stub.emails().at(-1)!.subject : stub.sms().at(-1)!.Body);
@@ -290,6 +292,7 @@ describe("downtime and recovery", () => {
 
   it("limits verification guesses", async () => {
     const { call } = await signUp();
+    await confirmEmails();
     const ch = (await call("POST", "/channels", { type: "sms", name: "s", config: { phone: "+447700900123" } })).data;
     const right = codeIn(stub.sms()[0].Body), wrong = right === "000000" ? "000001" : "000000";
     for (let i = 0; i < 5; i++) expect((await call("POST", `/channels/${ch.id}/verify`, { code: wrong })).status).toBe(400);

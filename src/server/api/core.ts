@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
+import ipaddr from "ipaddr.js";
 import { z } from "zod";
 import { cookieName, userFromSession } from "../auth";
 import { sha256 } from "../crypto";
@@ -20,7 +21,11 @@ export const notFound = (what: string) => fail(404, `${what} not found`);
 export function clientIp(c: Context) {
   const hops = env().TRUSTED_PROXY_HOPS;
   const chain = (c.req.header("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  return (hops > 0 && chain[chain.length - hops]) || "direct";
+  const raw = (hops > 0 && chain[chain.length - hops]) || "";
+  if (!ipaddr.isValid(raw)) return "direct";
+  const ip = ipaddr.process(raw);
+  // One IPv6 customer gets a whole /64, so limits must treat it as one address.
+  return ip.kind() === "ipv6" ? `${(ip as ipaddr.IPv6).parts.slice(0, 4).map((p) => p.toString(16)).join(":")}::/64` : ip.toString();
 }
 
 export async function limit(c: Context, key: string, max: number, seconds: number) {
@@ -28,9 +33,11 @@ export async function limit(c: Context, key: string, max: number, seconds: numbe
   if (wait) { c.header("Retry-After", String(wait)); throw fail(429, `Too many attempts. Try again in ${wait < 90 ? `${wait} seconds` : `${Math.ceil(wait / 60)} minutes`}.`); }
 }
 
+const BEARER = /^Bearer (\S+)$/;
+
 /** Accepts a browser session or `Authorization: Bearer upk_…`. */
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const bearer = c.req.header("authorization")?.match(/^Bearer (\S+)$/)?.[1];
+  const bearer = c.req.header("authorization")?.match(BEARER)?.[1];
   if (bearer) {
     const [r] = await db().select({ key: apiKeys, user: users }).from(apiKeys).innerJoin(users, eq(users.id, apiKeys.userId)).where(eq(apiKeys.keyHash, sha256(bearer)));
     if (!r) { await limit(c, `badkey:${clientIp(c)}`, 30, 300); throw fail(401, "Invalid API key"); }
@@ -56,7 +63,7 @@ export const sessionOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** Cookie-authenticated writes must come from our own pages. Backs up SameSite=Lax. */
 export const csrf: MiddlewareHandler = async (c, next) => {
   const write = !["GET", "HEAD", "OPTIONS"].includes(c.req.method);
-  if (write && !c.req.path.includes("/hooks/") && !c.req.header("authorization")) {
+  if (write && !c.req.path.startsWith("/api/v1/hooks/") && !BEARER.test(c.req.header("authorization") ?? "")) {
     if (c.req.header("origin") !== new URL(env().APP_URL).origin) throw fail(403, "Request blocked: it didn't come from this site. Check that APP_URL matches the address you're using.");
   }
   await next();

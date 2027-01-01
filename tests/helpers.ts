@@ -8,7 +8,7 @@ export const ORIGIN = "http://localhost:3000";
 export function configure(extra: Record<string, string> = {}) {
   Object.assign(process.env, {
     DATABASE_URL: testDbUrl, APP_URL: ORIGIN, APP_SECRET: "test-secret-".repeat(4), LOG_LEVEL: "silent", EMAIL_FROM: "", RESEND_API_KEY: "",
-    TWILIO_ACCOUNT_SID: "", TWILIO_AUTH_TOKEN: "", TWILIO_FROM: "", UNSAFE_TEST_ALLOW_HOSTS: "", ...extra,
+    TWILIO_ACCOUNT_SID: "", TWILIO_AUTH_TOKEN: "", TWILIO_FROM: "", UNSAFE_TEST_ALLOW_HOSTS: "", CONNECTIVITY_CHECK_URLS: "", ...extra,
   });
   resetEnvForTests();
 }
