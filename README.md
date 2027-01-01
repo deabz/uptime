@@ -112,7 +112,7 @@ Build the Dockerfile. Run the image as it is for the site, and with `node dist/i
 
 **Hosts that sleep.** On a free plan that sleeps when idle, nothing is checked while it sleeps. Settings > System shows how long it was off. Use an always-on plan, or have an outside monitor request `/api/health` every 5 minutes.
 
-If sign-in limits trigger for everyone at once, `TRUSTED_PROXY_HOPS` is wrong for your host: it should be the number of proxies in front of the app.
+If sign-in limits trigger for everyone at once, `TRUSTED_PROXY_HOPS` is wrong for your host: it should be the number of proxies in front of the app. Settings > "Where you're logged in" should show your own address. Render is detected automatically.
 
 ## Monitor the monitor
 

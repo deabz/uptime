@@ -130,8 +130,8 @@ const GAP_SECONDS = 180;
 /** Called as a worker starts. If none has reported for a while, nobody was watching: write that down. */
 export async function noteGap(now: Date) {
   const r = await db().execute(sql`insert into monitoring_gaps (started_at, ended_at)
-    select max(last_beat_at), ${now.toISOString()}::timestamptz from worker_heartbeats
-    having max(last_beat_at) < ${now.toISOString()}::timestamptz - make_interval(secs => ${GAP_SECONDS}) returning started_at`);
+    select seen, ${now.toISOString()}::timestamptz from (select greatest((select max(last_beat_at) from worker_heartbeats), (select max(last_checked_at) from monitors)) seen) x
+    where seen < ${now.toISOString()}::timestamptz - make_interval(secs => ${GAP_SECONDS}) returning started_at`);
   if (r.rows.length) log.warn({ since: r.rows[0].started_at }, "no worker was running: checks were missed");
 }
 export async function recentGaps(days: number) {

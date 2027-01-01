@@ -104,6 +104,16 @@ describe("when the trouble is on our side", () => {
     await noteGap(new Date()); // a quick restart isn't a gap
     expect(await db().$count(monitoringGaps)).toBe(1);
   });
+  it("doesn't call it a gap when checks were still running", async () => {
+    const { call } = await signUp(); await add(call);
+    await db().execute(sql`insert into worker_heartbeats (worker_id, region, started_at, last_beat_at, last_tick_at) values ('old', 'r', now(), now() - interval '2 hours', now())`);
+    await db().execute(sql`update monitors set last_checked_at = now() - interval '30 seconds'`);
+    await noteGap(new Date()); expect(await db().$count(monitoringGaps)).toBe(0);
+  });
+  it("knows how many proxies Render has", async () => {
+    vi.resetModules(); vi.stubEnv("RENDER", "true"); vi.stubEnv("TRUSTED_PROXY_HOPS", "");
+    expect((await import("../src/server/env")).env().TRUSTED_PROXY_HOPS).toBe(3); vi.unstubAllEnvs(); vi.resetModules();
+  });
 });
 
 describe("the 24-hour grid", () => {

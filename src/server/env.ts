@@ -13,7 +13,8 @@ const schema = z.object({
   APP_URL: z.url().transform((u) => u.replace(/\/+$/, "")),
   APP_SECRET: z.string().min(32, "APP_SECRET must be at least 32 characters (run: npm run keys)"),
   REGISTRATION_OPEN: bool(true),
-  TRUSTED_PROXY_HOPS: int(1),
+  /** Render puts three proxies in front: its edge, a load balancer and an internal one. Seen on a live service. */
+  TRUSTED_PROXY_HOPS: int(process.env.RENDER ? 3 : 1),
   MAX_MONITORS_PER_USER: int(200, 1),
 
   EMAIL_FROM: opt,

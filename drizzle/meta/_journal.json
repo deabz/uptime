@@ -22,6 +22,13 @@
       "when": 1798774861809,
       "tag": "0002_sessions_and_gaps",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798774861810,
+      "tag": "0003_false_gaps",
+      "breakpoints": true
     }
   ]
 }
