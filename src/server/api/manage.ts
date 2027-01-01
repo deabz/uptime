@@ -11,7 +11,7 @@ import {
 import { env } from "../env";
 import { analytics } from "../insights";
 import { deliver } from "../notify/dispatch";
-import { channelConfig, channelLabel, sendEmail, sendSms, type ChannelType } from "../notify/providers";
+import { channelConfig, channelLabel, discordUserId, sendEmail, sendSms, type ChannelType } from "../notify/providers";
 import { accountEmail } from "../notify/templates";
 import { RANGES, type Range } from "../stats";
 import { body, csv, csvResponse, fail, limit, notFound, ownMonitors, parse, requireUser, sessionOnly, uuid, type AppEnv } from "./core";
@@ -65,6 +65,7 @@ export const incidentRoutes = new Hono<AppEnv>()
 
 const channelView = ({ configEnc, codeHash, codeExpiresAt, codeAttempts, userId, ...ch }: Channel) => ({
   ...ch, verified: !!ch.verifiedAt, ...(ch.type === "webhook" ? { secret: decryptJson<{ secret: string }>(configEnc).secret } : {}),
+  ...(ch.type === "discord" ? { mentionId: decryptJson<{ mentionId?: string }>(configEnc).mentionId ?? "" } : {}),
 });
 const deliveryView = {
   id: deliveries.id, kind: deliveries.kind, channelId: deliveries.channelId, channelType: deliveries.channelType, channelLabel: deliveries.channelLabel, status: deliveries.status, attempts: deliveries.attempts,
@@ -109,9 +110,14 @@ export const channelRoutes = new Hono<AppEnv>()
   })
   .patch("/:id", async (c) => {
     const ch = await own(c.get("user").id, uuid(c));
-    const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), enabled: z.boolean(), onDown: z.boolean(), onRecovery: z.boolean(), onSsl: z.boolean() }).partial());
+    const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), enabled: z.boolean(), onDown: z.boolean(), onRecovery: z.boolean(), onSsl: z.boolean(), mentionId: discordUserId }).partial());
     if (!Object.keys(b).length) throw fail(422, "Nothing to change");
-    const [r] = await db().update(channels).set(b).where(eq(channels.id, ch.id)).returning();
+    const { mentionId, ...set } = b;
+    if ("mentionId" in b) {
+      if (ch.type !== "discord") throw fail(422, "Only Discord channels can mention someone");
+      Object.assign(set, { configEnc: encryptJson({ ...decryptJson<object>(ch.configEnc), mentionId }) });
+    }
+    const [r] = await db().update(channels).set(set).where(eq(channels.id, ch.id)).returning();
     return c.json(channelView(r));
   })
   .delete("/:id", async (c) => { const ch = await own(c.get("user").id, uuid(c)); await db().delete(channels).where(eq(channels.id, ch.id)); return c.json({ ok: true }); })

@@ -10,7 +10,7 @@ import type { Account, ChannelView, DeliveryView } from "@/lib/types";
 const TYPES = {
   email: { name: "Email", icon: Mail, about: "Full details, with a link to the incident.", fields: [["email", "Email address", "you@example.com", "We'll send a 6-digit code to confirm it."]] },
   sms: { name: "SMS", icon: Smartphone, about: "A short text to any mobile.", fields: [["phone", "Mobile number", "+44 7700 900123", "Include the country code. We'll text a 6-digit code to confirm it."]] },
-  discord: { name: "Discord", icon: MessageSquare, about: "A message in a server channel.", fields: [["url", "Webhook URL", "https://discord.com/api/webhooks/…", "In Discord: Edit channel, Integrations, Webhooks, New webhook, Copy webhook URL."]] },
+  discord: { name: "Discord", icon: MessageSquare, about: "A message in a server channel.", fields: [["url", "Webhook URL", "https://discord.com/api/webhooks/…", "In Discord: Edit channel, Integrations, Webhooks, New webhook, Copy webhook URL."], ["mentionId", "User ID to mention (optional)", "123456789012345678", "In Discord: Settings, Advanced, turn on Developer Mode. Then right-click your name and choose Copy User ID."]] },
   telegram: { name: "Telegram", icon: Send, about: "A message from your own bot.", fields: [["botToken", "Bot token", "123456:ABC…", "Create a bot with @BotFather and paste the token it gives you."], ["chatId", "Chat ID", "123456789", "Message your bot first. @userinfobot will tell you your ID."]] },
   slack: { name: "Slack", icon: Hash, about: "A message in a workspace channel.", fields: [["url", "Webhook URL", "https://hooks.slack.com/services/…", "In Slack: create an app, turn on Incoming Webhooks, and add one to a channel."]] },
   push: { name: "This browser", icon: Bell, about: "A notification on this device, even with the tab closed.", fields: [] },
@@ -63,6 +63,11 @@ function ChannelCard({ c, onVerify, onRemove }: { c: ChannelView; onVerify: () =
       <div className="min-w-0 flex-1 basis-48"><h2 className="font-semibold">{c.name}</h2><div className="truncate text-sm text-faint">{t.name === c.name ? c.label : `${t.name}, ${c.label}`}</div></div>
       {c.verified ? <><Button size="sm" busy={testing} onClick={async () => { setTesting(true); await act(() => call("POST", `/channels/${c.id}/test`), "Test accepted. Check that it arrived."); await reload("/deliveries"); setTesting(false); }}>Send test</Button><Button size="sm" look="ghost" onClick={onRemove}>Remove</Button><Switch label={`${c.name} on`} checked={c.enabled} onChange={(enabled) => patch({ enabled })} /></> : <><span className="text-sm text-slow">Not confirmed</span><Button size="sm" look="primary" onClick={onVerify}>Enter code</Button><Button size="sm" look="ghost" onClick={onRemove}>Remove</Button></>}</div>
       {c.verified && <div className={cx("mt-4 grid gap-x-10 border-t border-line pt-2 sm:grid-cols-3", !c.enabled && "opacity-45")}><Toggle label="Goes down" disabled={!c.enabled} checked={c.onDown} onChange={(onDown) => patch({ onDown })} /><Toggle label="Comes back" disabled={!c.enabled} checked={c.onRecovery} onChange={(onRecovery) => patch({ onRecovery })} /><Toggle label="Certificate expiring" disabled={!c.enabled} checked={c.onSsl} onChange={(onSsl) => patch({ onSsl })} /></div>}
+      {c.type === "discord" && (
+        <form key={c.mentionId} className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-4" onSubmit={(e) => { e.preventDefault(); patch({ mentionId: String(new FormData(e.currentTarget).get("mentionId")) }); }}>
+          <Field label="Mention in every alert" hint="A Discord user ID. Leave empty for no mention." className="w-full max-w-xs">{(p) => <Input {...p} name="mentionId" defaultValue={c.mentionId} placeholder="No one" inputMode="numeric" pattern="\d{17,20}" title="17 to 20 digits" />}</Field>
+          <Button type="submit" className="sm:mb-[26px]">Save</Button>
+        </form>)}
       {c.secret && <div className="mt-3 text-sm text-dim">Signing secret: {secret ? <code className="break-all text-ink">{c.secret}</code> : <button type="button" className="font-semibold text-ink underline underline-offset-4" onClick={() => setSecret(true)}>Show</button>}</div>}
     </section>
   );
@@ -85,7 +90,7 @@ function AddDialog({ type, vapid, onClose, onAdded }: { type: Type | null; vapid
         } catch (x) { setError(x as ApiError); }
         setBusy(false);
       }}>
-        {t.fields.map(([k, label, ph, hint], i) => <Field key={k} label={label} hint={hint} error={error?.field === k ? error.message : null}>{(p) => <Input {...p} name={k} placeholder={ph} required autoFocus={i === 0} type={k === "email" ? "email" : k === "phone" ? "tel" : "text"} autoComplete={k === "email" ? "email" : k === "phone" ? "tel" : "off"} spellCheck={false} />}</Field>)}
+        {t.fields.map(([k, label, ph, hint], i) => <Field key={k} label={label} hint={hint} error={error?.field === k ? error.message : null}>{(p) => <Input {...p} name={k} placeholder={ph} required={k !== "mentionId"} autoFocus={i === 0} type={k === "email" ? "email" : k === "phone" ? "tel" : "text"} autoComplete={k === "email" ? "email" : k === "phone" ? "tel" : "off"} spellCheck={false} />}</Field>)}
         <Field label="Name" hint="So you can tell your channels apart.">{(p) => <Input {...p} name="name" defaultValue={t.name} required maxLength={60} />}</Field>
         {error && !t.fields.some(([k]) => k === error.field) && <p role="alert" className="text-sm text-down">{error.message}</p>}
         <Button type="submit" look="primary" busy={busy}>{type === "email" || type === "sms" ? "Send code" : type === "push" ? "Allow notifications" : "Add channel"}</Button>

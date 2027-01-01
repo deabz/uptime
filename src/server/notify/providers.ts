@@ -19,12 +19,13 @@ export class SendError extends Error {
 const hostIn = (hosts: string[]) => (u: string) => {
   try { const x = new URL(u); return x.protocol === "https:" && !x.port && hosts.some((h) => x.hostname === h || (h.startsWith(".") && x.hostname.endsWith(h))); } catch { return false; }
 };
+export const discordUserId = z.string().trim().regex(/^(\d{17,20})?$/, "A Discord user ID is 17 to 20 digits").optional().transform((v) => v || undefined);
 const PUSH_HOSTS = ["fcm.googleapis.com", "updates.push.services.mozilla.com", ".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"];
 
 export const channelConfig = {
   email: z.object({ email: z.email().max(254).transform((e) => e.toLowerCase()) }),
   sms: z.object({ phone: z.string().transform((s) => s.replace(/[\s()-]/g, "")).pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, "Use the international format, for example +44 7700 900123")) }),
-  discord: z.object({ url: z.string().refine((u) => hostIn(["discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"])(u) && new URL(u).pathname.startsWith("/api/webhooks/"), "Paste the full Discord webhook URL (https://discord.com/api/webhooks/…)") }),
+  discord: z.object({ url: z.string().refine((u) => hostIn(["discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"])(u) && new URL(u).pathname.startsWith("/api/webhooks/"), "Paste the full Discord webhook URL (https://discord.com/api/webhooks/…)"), mentionId: discordUserId }),
   slack: z.object({ url: z.string().refine(hostIn(["hooks.slack.com"]), "Paste the full Slack webhook URL (https://hooks.slack.com/…)") }),
   telegram: z.object({ botToken: z.string().regex(/^\d+:[\w-]{30,}$/, "That doesn't look like a bot token from @BotFather"), chatId: z.string().regex(/^(-?\d+|@\w{4,})$/, "Use a numeric chat ID or @channelname") }),
   webhook: z.object({
@@ -114,8 +115,11 @@ export async function sendToChannel(ch: Pick<Channel, "type" | "configEnc">, p: 
     case "email": return sendEmail((cfg as Cfg<"email">).email, alertEmail(p, tz), deliveryId);
     case "sms": return sendSms((cfg as Cfg<"sms">).phone, smsText(p));
     case "discord": {
-      const r = await post((cfg as Cfg<"discord">).url + "?wait=true", JSON.stringify({
-        username: BRAND, allowed_mentions: { parse: [] },
+      const { url: hook, mentionId } = cfg as Cfg<"discord">;
+      const r = await post(hook + "?wait=true", JSON.stringify({
+        content: mentionId && `<@${mentionId}>`,
+        // Discord downloads the picture itself, so it has to be at a public address.
+        username: BRAND, avatar_url: env().APP_URL.startsWith("https:") ? `${env().APP_URL}/avatar.png` : undefined, allowed_mentions: { parse: [], users: mentionId ? [mentionId] : [] },
         embeds: [{ title: subject(p).slice(0, 250), url, description: lead(p), color: colourInt(p.kind), timestamp: p.at, fields: facts(p, tz).slice(0, 25).map(([name, value]) => ({ name, value: value.slice(0, 1000), inline: value.length < 30 })) }],
       }), json, true, "Discord");
       return JSON.parse(r.text || "{}").id ?? null;
