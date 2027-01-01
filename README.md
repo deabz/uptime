@@ -127,6 +127,7 @@ Nothing can report its own death, so use something outside this server:
 ```bash
 npm test                              # needs PostgreSQL
 npm run build && npm run test:e2e     # also needs Chrome or Chromium
+npm run test:features                 # every page and setting, in a browser (about 15 minutes)
 ```
 
 Tests create and delete their own databases, `uptime_test` and `uptime_e2e`. Set `TEST_DATABASE_ADMIN_URL` if yours isn't `postgres:postgres@127.0.0.1:5432`, and `CHROMIUM_PATH` to your browser.

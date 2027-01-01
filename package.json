@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "tsx tests/e2e/run.ts",
+    "test:features": "tsx tests/e2e/features.ts",
     "simulator": "tsx tests/simulator.ts",
     "keys": "tsx scripts/generate-keys.ts"
   },

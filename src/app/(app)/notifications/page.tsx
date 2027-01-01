@@ -58,7 +58,7 @@ function ChannelCard({ c, onVerify, onRemove }: { c: ChannelView; onVerify: () =
   const [testing, setTesting] = useState(false), [secret, setSecret] = useState(false);
   const patch = (b: object) => act(() => call("PATCH", `/channels/${c.id}`, b), "Saved", "/channels");
   return (
-    <section className="rounded-2xl border border-line bg-coal p-5"><div className="flex flex-wrap items-center gap-4">
+    <section className="min-w-0 rounded-2xl border border-line bg-coal p-5"><div className="flex flex-wrap items-center gap-4">
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/[.06]"><Icon className={cx("size-5", c.enabled && c.verified ? "text-violet" : "text-faint")} aria-hidden /></span>
       <div className="min-w-0 flex-1 basis-48"><h2 className="font-semibold">{c.name}</h2><div className="truncate text-sm text-faint">{t.name === c.name ? c.label : `${t.name}, ${c.label}`}</div></div>
       {c.verified ? <><Button size="sm" busy={testing} onClick={async () => { setTesting(true); await act(() => call("POST", `/channels/${c.id}/test`), "Test accepted. Check that it arrived."); await reload("/deliveries"); setTesting(false); }}>Send test</Button><Button size="sm" look="ghost" onClick={onRemove}>Remove</Button><Switch label={`${c.name} on`} checked={c.enabled} onChange={(enabled) => patch({ enabled })} /></> : <><span className="text-sm text-slow">Not confirmed</span><Button size="sm" look="primary" onClick={onVerify}>Enter code</Button><Button size="sm" look="ghost" onClick={onRemove}>Remove</Button></>}</div>

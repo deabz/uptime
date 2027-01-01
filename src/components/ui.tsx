@@ -66,7 +66,7 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
           initial={{ opacity: 0, y: 18, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.98, transition: { duration: 0.14 } }}
           className={cx("m-auto max-h-[88dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-line-2 bg-slate text-ink shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-[3px]", wide ? "max-w-2xl" : "max-w-md")}>
           <div className="p-5 sm:p-6">
-            <div className="mb-4 flex items-start justify-between gap-4"><h2 className="title text-xl">{title}</h2><button type="button" onClick={onClose} aria-label="Close" className="-m-2 rounded-lg p-2 text-dim hover:text-ink"><X className="size-5" /></button></div>
+            <div className="mb-4 flex items-start justify-between gap-4"><h2 className="title min-w-0 text-xl">{title}</h2><button type="button" onClick={onClose} aria-label="Close" className="-m-2 rounded-lg p-2 text-dim hover:text-ink"><X className="size-5" /></button></div>
             {children}
           </div>
         </motion.dialog>

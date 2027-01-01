@@ -54,7 +54,7 @@ export function Dashboard() {
       <div className="mb-5 flex flex-wrap gap-2">
         <div className="relative min-w-48 flex-1"><Search className="absolute top-3 left-3 size-4 text-faint" aria-hidden /><Input aria-label="Search monitors" placeholder="Search by name, address, group or tag" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" /></div>
         <Select aria-label="Filter by status" className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option>{[["UP", "Up"], ["DOWN", "Down"], ["DEGRADED", "Slow"], ["MAINTENANCE", "Maintenance"], ["PAUSED", "Paused"], ["PENDING", "Waiting"]].map(([v, t]) => <option key={v} value={v}>{t}{o.counts[v] ? ` (${o.counts[v]})` : ""}</option>)}</Select>
-        {tags.length > 0 && <Select aria-label="Filter by tag" className="!w-auto" value={tag} onChange={(e) => setTag(e.target.value)}><option value="">Any tag</option>{tags.map((t) => <option key={t}>{t}</option>)}</Select>}
+        {tags.length > 0 && <Select aria-label="Filter by tag" className="!w-auto max-w-full" value={tag} onChange={(e) => setTag(e.target.value)}><option value="">Any tag</option>{tags.map((t) => <option key={t}>{t}</option>)}</Select>}
       </div>
 
       <AnimatePresence>{ids.length > 0 && (
