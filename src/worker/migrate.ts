@@ -1,5 +1,6 @@
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { closeDb, db } from "../server/db";
+import { dbErrorHint, dbErrorReason } from "../server/db/explain";
 import { log } from "../server/log";
 
 async function main() {
@@ -8,4 +9,4 @@ async function main() {
   await closeDb();
 }
 
-main().catch((err) => { log.error({ err: String(err) }, "migration failed"); process.exit(1); });
+main().catch((err) => { log.error({ reason: dbErrorReason(err), fix: dbErrorHint(err) }, "could not set up the database"); process.exit(1); });

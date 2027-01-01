@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { sql } from "drizzle-orm";
 import { db, transaction } from "./db";
+import { dbErrorReason } from "./db/explain";
 import { workerHeartbeats } from "./db/schema";
 import { runCheck } from "./engine/checker";
 import { claimDue, recordResult } from "./engine/record";
@@ -56,7 +57,7 @@ export function startWorker() {
     while (!stop.signal.aborted) {
       let wait = every;
       try { wait = (await fn()) ?? every; failures = 0; }
-      catch (err) { failures++; wait = Math.min(30_000, 500 * 2 ** failures); log.error({ loop: name, err: (err as Error).message, retryMs: wait }, "worker loop error"); }
+      catch (err) { failures++; wait = Math.min(30_000, 500 * 2 ** failures); log.error({ loop: name, err: dbErrorReason(err), retryMs: wait }, "worker loop error"); }
       await sleep(wait, stop.signal);
     }
   };
@@ -71,7 +72,7 @@ export function startWorker() {
         const p = runCheck(m).then((r) => recordResult(m.id, m.leaseToken!, r)).then((r) => {
           checksRun++;
           if (r && (r.outcome === "opened" || r.outcome === "resolved")) log.info({ monitor: m.id, outcome: r.outcome, incident: r.incidentId }, "incident change");
-        }).catch((err) => log.error({ monitor: m.id, err: (err as Error).message }, "could not record check")).finally(() => inFlight.delete(p));
+        }).catch((err) => log.error({ monitor: m.id, err: dbErrorReason(err) }, "could not record check")).finally(() => inFlight.delete(p));
         inFlight.add(p);
       }
       return due.length === room ? 50 : 1000;
