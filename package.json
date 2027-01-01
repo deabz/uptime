@@ -1,0 +1,61 @@
+{
+  "name": "uptime-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "dev:worker": "tsx watch --env-file=.env src/worker/index.ts",
+    "build": "next build && node scripts/copy-assets.mjs && npm run build:worker",
+    "build:worker": "esbuild src/worker/index.ts src/worker/migrate.ts --bundle --platform=node --target=node22 --format=cjs --external:pg-native --outdir=dist --out-extension:.js=.cjs --log-level=warning",
+    "start": "node .next/standalone/server.js",
+    "start:worker": "node dist/index.cjs",
+    "start:migrate": "node dist/migrate.cjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file=.env src/worker/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "tsx tests/e2e/run.ts",
+    "simulator": "tsx tests/simulator.ts",
+    "keys": "tsx scripts/generate-keys.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/mona-sans": "^6.0.2",
+    "@node-rs/argon2": "^2.2.2",
+    "drizzle-orm": "^0.45.4",
+    "esbuild": "^0.28.2",
+    "hono": "^5.0.7",
+    "ipaddr.js": "^2.5.0",
+    "lucide-react": "^1.98.0",
+    "motion": "^15.1.0",
+    "next": "^16.5.3",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "sonner": "^2.0.8",
+    "swr": "^2.5.1",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
+    "drizzle-kit": "^0.31.11",
+    "playwright-core": "^1.66.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.18",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
+  }
+}
