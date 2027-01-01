@@ -1,0 +1,2 @@
+import { LinkButton, Logo } from "@/components/ui";
+export default function NotFound() { return <div className="relative grid min-h-dvh place-items-center px-5"><div className="sky" aria-hidden /><div className="relative max-w-md"><Logo /><h1 className="display mt-8 text-4xl">This page isn&rsquo;t here</h1><p className="mt-3 mb-6 text-dim">The link may be old, or the page was taken down.</p><LinkButton href="/">Go to the home page</LinkButton></div></div>; }

@@ -1,0 +1,55 @@
+@import "tailwindcss";
+@import "@fontsource-variable/mona-sans/wdth.css";
+
+@theme {
+  --font-sans: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-night: #050506;
+  --color-coal: #0e0e11;
+  --color-slate: #16161b;
+  --color-lift: #1f1f26;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-2: rgb(255 255 255 / 0.16);
+  --color-ink: #f4f3f9;
+  --color-dim: #a9a7b6;
+  --color-faint: #85838f;
+  --color-violet: #8b6cff;
+  --color-violet-deep: #6443ee;
+  --color-blue: #4f8dff;
+  --color-up: #35c98a;
+  --color-slow: #f2b04a;
+  --color-down: #ff5c6c;
+  --color-maint: #5aa7f5;
+  --color-off: #5d5c68;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; background: var(--color-night); color-scheme: dark; }
+  body { color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; line-height: 1.55; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button:not(:disabled), [role="button"], summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-violet); outline-offset: 2px; }
+  ::selection { background: rgb(139 108 255 / 0.4); }
+}
+
+/* Display type is the same family set wide: width, not a second font, is the voice. */
+@utility display { font-stretch: 118%; font-weight: 700; letter-spacing: -0.025em; line-height: 1.04; }
+@utility title { font-stretch: 110%; font-weight: 650; letter-spacing: -0.015em; line-height: 1.2; }
+@utility num { font-variant-numeric: lining-nums; }
+@utility glass { background: linear-gradient(180deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02)); border: 1px solid var(--color-line); backdrop-filter: blur(14px); }
+
+@keyframes drift { from { transform: translate3d(-4%, 0, 0) scale(1); } to { transform: translate3d(5%, -6%, 0) scale(1.12); } }
+@keyframes ping-soft { 0% { transform: scale(1); opacity: 0.55; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
+@keyframes sheen { to { background-position: -200% 0; } }
+
+/* The sky behind the landing hero and sign-in: dusk violet to pre-dawn blue. */
+.sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sky::before, .sky::after { content: ""; position: absolute; border-radius: 50%; filter: blur(90px); animation: drift 26s ease-in-out infinite alternate; }
+.sky::before { width: 62%; height: 60%; left: -8%; top: 34%; background: rgb(100 67 238 / 0.34); }
+.sky::after { width: 56%; height: 52%; right: -6%; top: 40%; background: rgb(46 110 230 / 0.28); animation-duration: 34s; animation-direction: alternate-reverse; }
+.skeleton { border-radius: 10px; background: linear-gradient(100deg, var(--color-slate) 40%, var(--color-lift) 50%, var(--color-slate) 60%) 0 0 / 200% 100%; animation: sheen 1.6s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
+}
