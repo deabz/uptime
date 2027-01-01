@@ -76,7 +76,8 @@ export async function sendEmail(to: string, m: { subject: string; html: string; 
       { authorization: `Bearer ${e.RESEND_API_KEY}`, "content-type": "application/json", ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}) }, false, "Resend");
     return String(JSON.parse(r.text).id);
   }
-  const t = nodemailer.createTransport(e.SMTP_URL!);
+  // Nodemailer waits two minutes by default, which looks like a frozen page.
+  const t = nodemailer.createTransport({ url: e.SMTP_URL!, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
   try {
     const info = await t.sendMail({ from: e.EMAIL_FROM, to, ...m, messageId: idempotencyKey && `<${idempotencyKey}@uptime-monitor>` });
     if (!info.accepted.length) throw new SendError("The mail server didn't accept the recipient", true);
@@ -84,6 +85,7 @@ export async function sendEmail(to: string, m: { subject: string; html: string; 
   } catch (err) {
     if (err instanceof SendError) throw err;
     const x = err as Error & { responseCode?: number; code?: string };
+    if (x.code === "ETIMEDOUT" || x.code === "ECONNECTION") throw new SendError("Couldn't reach the mail server. Some hosts block email ports (Render's free plan does). Use RESEND_API_KEY instead, which doesn't need them.");
     throw new SendError(`Mail server error: ${x.message.slice(0, 200)}`, x.code === "EAUTH" || (x.responseCode ?? 0) >= 500);
   } finally { t.close(); }
 }
